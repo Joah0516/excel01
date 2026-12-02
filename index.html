@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>영상검사 기록 탐색기</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:24px;background:#f1f5f9;color:#1e293b;font-family:"맑은 고딕",sans-serif;line-height:1.6}main{max-width:1100px;margin:auto}header{background:#164e63;color:white;padding:28px;border-radius:16px;margin-bottom:24px}h1{margin:0;font-size:28px}header p{margin:8px 0 0;color:#cffafe;font-size:14px}.panel{background:white;padding:24px;border:1px solid #e2e8f0;border-radius:16px;margin-bottom:20px}h2{margin:0 0 18px;font-size:19px}.filters,.summary{display:grid;grid-template-columns:1fr 1fr;gap:16px}label{display:block;font-weight:bold;margin-bottom:8px}select,button{font:inherit;padding:12px;border-radius:8px}select{width:100%;border:1px solid #cbd5e1;background:white;color:inherit}.buttons{display:flex;gap:10px;margin-top:20px}button{border:0;font-weight:bold;cursor:pointer;padding:12px 24px;background:#e2e8f0;color:#334155}button[type=submit]{background:#dc2626;color:white}button[type=submit]:hover{background:#b91c1c}button:disabled,select:disabled{opacity:.5;cursor:not-allowed}.summary{margin-bottom:20px}.count-box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:16px}.count-label{font-size:14px;color:#64748b}.count-number{font-size:30px;font-weight:bold;color:#0e7490}.table-wrapper{overflow-x:auto;border:1px solid #e2e8f0;border-radius:10px}table{width:100%;min-width:680px;border-collapse:collapse;font-size:14px}th,td{padding:13px 12px;text-align:center;border-bottom:1px solid #e2e8f0;white-space:nowrap}th{background:#164e63;color:white}tbody tr:nth-child(even){background:#f8fafc}tbody tr:hover{background:#ecfeff}.status{display:inline-block;padding:4px 12px;border-radius:20px;font-size:13px;font-weight:bold;background:#e2e8f0;color:#334155}.waiting{background:#fef3c7;color:#92400e}.complete{background:#dcfce7;color:#166534}.progress{background:#dbeafe;color:#1e40af}.message{text-align:center;padding:32px 16px;color:#64748b}.error{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;padding:16px;border-radius:10px;margin-bottom:20px}.mobile-hint{display:none;color:#64748b;font-size:12px}footer{text-align:center;color:#64748b;font-size:12px;padding:12px}[hidden]{display:none!important}@media(max-width:600px){body{padding:12px}header{padding:20px}h1{font-size:23px}.panel{padding:16px}.filters{grid-template-columns:1fr}.buttons button{flex:1;padding:12px}.count-box{padding:12px}.count-number{font-size:25px}.mobile-hint{display:block}th,td{padding:11px 10px}}
+.time-filter{margin-top:18px;padding:14px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px}.checkbox-label{display:flex;align-items:center;gap:10px;margin:0;font-size:15px;cursor:pointer}input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:#0e7490;cursor:pointer}input:disabled{opacity:.5;cursor:not-allowed}#activeConditions{color:#475569;font-size:14px;margin-bottom:16px;overflow-wrap:anywhere}
+</style>
+</head>
+<body><main>
+<header><h1>영상검사 기록 탐색기</h1><p>방사선과 학생을 위한 영상검사 데이터 조회 시스템</p></header>
+<div id="errorMessage" class="error" role="alert" hidden>data.js 파일을 읽을 수 없습니다. 파일 이름이 data.js인지, index.html과 같은 폴더에 위치하는지 확인해 주세요. window.examRecords의 데이터 형식도 확인해 주세요.</div>
+<section class="panel"><h2>검사기록 조회 조건</h2><form id="filterForm"><div class="filters"><div><label for="examType">검사종류</label><select id="examType"><option value="">전체</option></select></div><div><label for="examStatus">처리상태</label><select id="examStatus"><option value="">전체</option></select></div></div><div class="time-filter"><label class="checkbox-label" for="minTime"><input type="checkbox" id="minTime">30분 이상만 보기</label></div><div class="buttons"><button type="submit" id="searchButton">조회하기</button><button type="button" id="resetButton">초기화</button></div></form></section>
+<section class="panel"><h2>검사기록 조회 결과</h2><div class="summary" aria-live="polite"><div class="count-box"><div class="count-label">전체 건수</div><div class="count-number"><span id="totalCount">-</span>건</div></div><div class="count-box"><div class="count-label">조회 건수</div><div class="count-number"><span id="resultCount">-</span>건</div></div></div><p id="activeConditions" aria-live="polite"></p><p class="mobile-hint">표를 좌우로 밀어 전체 항목을 확인할 수 있습니다.</p><div class="table-wrapper"><table><thead><tr><th scope="col">검사ID</th><th scope="col">검사실</th><th scope="col">검사종류</th><th scope="col">촬영부위</th><th scope="col">처리상태</th><th scope="col">소요시간_분</th></tr></thead><tbody id="tableBody"></tbody></table><div id="emptyMessage" class="message" role="status" hidden>조건에 맞는 검사기록이 없습니다</div></div></section>
+<footer>영상검사 기록 탐색기 · 방사선학과 학습용 웹앱</footer></main>
+<script src="./data.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const examType = $('examType'), examStatus = $('examStatus'), minTime = $('minTime');
+const columns = ['검사ID','검사실','검사종류','촬영부위','처리상태','소요시간_분'];
+let records = [];
+function normalize(value){return String(value ?? "").trim();}
+function createOptions(select,column){
+  select.replaceChildren(new Option('전체',''));
+  const values = [...new Set(records.map(r=>normalize(r[column])).filter(v=>v!==''))];
+  values.sort((a,b)=>a.localeCompare(b,'ko'));
+  values.forEach(v=>select.add(new Option(v,v)));
+}
+function renderTable(rows){
+  $('totalCount').textContent=records.length.toLocaleString('ko-KR');
+  $('resultCount').textContent=rows.length.toLocaleString('ko-KR');
+  $('emptyMessage').hidden=rows.length!==0;
+  const fragment=document.createDocumentFragment();
+  rows.forEach(record=>{
+    const tr=document.createElement('tr');
+    columns.forEach(column=>{
+      const td=document.createElement('td'), value=record[column];
+      if(column==='처리상태'){
+        const span=document.createElement('span');
+        span.className='status';span.textContent=value??'-';
+        if(normalize(value)==='대기')span.classList.add('waiting');
+        else if(normalize(value)==='완료')span.classList.add('complete');
+        else if(normalize(value)==='진행중'||normalize(value)==='진행 중')span.classList.add('progress');
+        td.appendChild(span);
+      }else td.textContent=value??'-';
+      tr.appendChild(td);
+    });fragment.appendChild(tr);
+  });$('tableBody').replaceChildren(fragment);
+}
+function searchRecords(){
+  const selectedType=normalize(examType.value), selectedStatus=normalize(examStatus.value), onlyMinTime=minTime.checked;
+  const filteredRecords=records.filter(record=>{
+    const rawTime=record['소요시간_분'], duration=Number(rawTime);
+    const typeMatch=selectedType===''||normalize(record['검사종류'])===selectedType;
+    const statusMatch=selectedStatus===''||normalize(record['처리상태'])===selectedStatus;
+    const timeMatch=!onlyMinTime||(rawTime!=null&&normalize(rawTime)!==''&&Number.isFinite(duration)&&duration>=30);
+    return typeMatch&&statusMatch&&timeMatch;
+  });
+  renderTable(filteredRecords);
+  $('activeConditions').textContent='적용 조건: 검사종류 = '+(selectedType||'전체')+' / 처리상태 = '+(selectedStatus||'전체')+' / 소요시간 = '+(onlyMinTime?'30분 이상':'전체');
+  console.log('전체 건수:',records.length);
+  console.log('조회 건수:',filteredRecords.length);
+  console.log('검사종류:',selectedType||'전체');
+  console.log('처리상태:',selectedStatus||'전체');
+  console.log('30분 이상 조건:',onlyMinTime);
+  console.log('조회된 검사ID:',filteredRecords.map(record=>record['검사ID']));
+  console.table(filteredRecords);
+}
+function resetFilters(){examType.value='';examStatus.value='';minTime.checked=false;searchRecords();}
+function initialize(){
+  if(!Array.isArray(window.examRecords)||!window.examRecords.every(r=>r!==null&&typeof r==='object'&&columns.every(c=>Object.prototype.hasOwnProperty.call(r,c)))){
+    $('errorMessage').hidden=false;
+    [examType,examStatus,minTime,$('searchButton'),$('resetButton')].forEach(el=>el.disabled=true);
+    return;
+  }
+  records=window.examRecords;
+  createOptions(examType,'검사종류');createOptions(examStatus,'처리상태');
+  $('filterForm').addEventListener('submit',e=>{e.preventDefault();searchRecords();});
+  $('resetButton').addEventListener('click',resetFilters);
+  resetFilters();
+}
+initialize();
+</script></body></html>
